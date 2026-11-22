@@ -1,0 +1,211 @@
+openapi: 3.0.3
+info:
+  title: Order API
+  version: 1.0.0
+  description: |
+    Owns orders and order items (schema `orders`) and orchestrates the main
+    integration flow. Placing an order calls, over HTTP:
+
+    1. **Auth** `GET /internal/users/{id}/status`: blocked students get 403
+    2. **Menu** `POST /internal/reserve`: atomic stock reservation, 409 passes through
+    3. *(own DB)* insert order + items in one transaction
+    4. **Queue** `POST /internal/tickets`: queue number + ETA (on failure: delete order, release stock, 503)
+    5. **Notification** `POST /internal/notify`: tells the vendor (failure is only logged)
+
+    Status lifecycle: `PLACED → ACCEPTED → PREPARING → READY → CLAIMED`, `PLACED → CANCELLED`,
+    `READY → UNCLAIMED` (background job, adds a strike via Auth). Other transitions return 409.
+servers:
+  - url: http://localhost:4003
+tags:
+  - name: Student
+  - name: Vendor
+  - name: Internal
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceKey: { type: apiKey, in: header, name: X-Service-Key }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    OrderItem:
+      type: object
+      properties:
+        itemId: { type: integer }
+        name: { type: string }
+        price: { type: number }
+        qty: { type: integer }
+    Order:
+      type: object
+      properties:
+        id: { type: integer }
+        studentId: { type: integer }
+        studentName: { type: string }
+        vendorId: { type: integer }
+        vendorName: { type: string }
+        status: { type: string, enum: [PLACED, ACCEPTED, PREPARING, READY, CLAIMED, CANCELLED, UNCLAIMED] }
+        total: { type: number }
+        queueNumber: { type: integer, nullable: true }
+        prepMinutes: { type: integer }
+        note: { type: string, nullable: true }
+        cancelReason: { type: string, nullable: true }
+        placedAt: { type: string, format: date-time }
+        acceptedAt: { type: string, format: date-time, nullable: true }
+        preparingAt: { type: string, format: date-time, nullable: true }
+        readyAt: { type: string, format: date-time, nullable: true }
+        claimedAt: { type: string, format: date-time, nullable: true }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        unclaimedAt: { type: string, format: date-time, nullable: true }
+        channel: { type: string, enum: [PREORDER, WALKIN], description: 'PREORDER = student app, WALKIN = counter sale from a POS client' }
+        paymentMethod: { type: string, enum: [CASH, GCASH], nullable: true }
+        items: { type: array, items: { $ref: '#/components/schemas/OrderItem' } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses: { '200': { description: OK } }
+  /:
+    post:
+      tags: [Student]
+      summary: Place an order (main integration flow)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vendorId, items]
+              properties:
+                vendorId: { type: integer, example: 1 }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      itemId: { type: integer, example: 1 }
+                      qty: { type: integer, example: 1 }
+                note: { type: string, example: Less rice please }
+      responses:
+        '201':
+          description: Placed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Order'
+                  - type: object
+                    properties:
+                      etaMinutes: { type: integer }
+                      position: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { description: Ordering blocked due to unclaimed orders, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: Vendor closed or item out of stock, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Menu, Queue or Auth service unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /walk-in:
+    post:
+      tags: [Vendor]
+      summary: Record a paid counter sale (used by POS clients)
+      description: |
+        For third-party point-of-sale clients such as TindaPOS. Reserves stock through the Menu API
+        (same atomic reservation as a pre-order), saves the sale as `CLAIMED` with channel `WALKIN`
+        (no queue ticket, paid on the spot), and notifies the stall. Counter sales show up in the
+        Reporting API's sales and top items.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: X-Client, in: header, required: false, schema: { type: string, example: TindaPOS/1.0 }, description: Name of the calling app (logged) }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      itemId: { type: integer, example: 9 }
+                      qty: { type: integer, example: 2 }
+                paymentMethod: { type: string, enum: [CASH, GCASH], default: CASH }
+                customerName: { type: string, example: Walk-in customer }
+      responses:
+        '201': { description: Sale recorded, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { description: Vendor closed or item out of stock, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Menu service unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /mine:
+    get:
+      tags: [Student]
+      summary: My orders, newest first, with items
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Order' } } } } }
+  /vendor:
+    get:
+      tags: [Vendor]
+      summary: Today's orders for my stall (active first)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: vendorId, in: query, required: false, schema: { type: integer }, description: Admin only }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Order' } } } } }
+  /{id}:
+    get:
+      summary: One order (owner student, the stall's vendor, or admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /{id}/status:
+    patch:
+      tags: [Vendor]
+      summary: Move an order along (own stall)
+      description: Allowed - PLACED→ACCEPTED, ACCEPTED→PREPARING, PREPARING→READY, READY→CLAIMED, PLACED→CANCELLED (reject, with reason).
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACCEPTED, PREPARING, READY, CLAIMED, CANCELLED] }
+                reason: { type: string, example: Ran out of rice }
+                paymentMethod: { type: string, enum: [CASH, GCASH], description: 'Optional, with status CLAIMED' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { description: Invalid transition, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /{id}/cancel:
+    post:
+      tags: [Student]
+      summary: Cancel my order (only while PLACED); releases stock
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /internal/orders:
+    get:
+      tags: [Internal]
+      summary: Orders with items in a time range (used by Reporting)
+      security: [{ serviceKey: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: vendorId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Order' } } } } }

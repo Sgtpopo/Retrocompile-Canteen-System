@@ -1,0 +1,12 @@
+{
+  "name": "tindapos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TindaPOS - a separate counter point-of-sale app that runs on top of the Pila canteen system's public APIs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

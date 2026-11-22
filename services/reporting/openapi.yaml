@@ -1,0 +1,79 @@
+openapi: 3.0.3
+info:
+  title: Reporting API
+  version: 1.0.0
+  description: |
+    Owns **no data**. Every request fetches orders from the Order API
+    (`/internal/orders`) and items from the Menu API (`/internal/items`) over HTTP,
+    then computes the report in memory. Dates and hours use Asia/Manila time.
+
+    Vendors only see their own stall; admins see every stall (or one, with `vendorId`).
+servers:
+  - url: http://localhost:4006
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    date:
+      name: date
+      in: query
+      required: false
+      description: YYYY-MM-DD (Manila). Defaults to today.
+      schema: { type: string, example: '2026-11-22' }
+    vendorId:
+      name: vendorId
+      in: query
+      required: false
+      description: Admin only; ignored for vendors.
+      schema: { type: integer }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses: { '200': { description: OK } }
+  /sales:
+    get:
+      summary: Daily sales per vendor (total PHP, claimed orders, split into pre-order vs walk-in/POS sales)
+      parameters: [{ $ref: '#/components/parameters/date' }, { $ref: '#/components/parameters/vendorId' }]
+      responses:
+        '200': { description: OK }
+        '503': { $ref: '#/components/responses/Error' }
+  /top-items:
+    get:
+      summary: Top 5 best-selling items (claimed orders)
+      parameters: [{ $ref: '#/components/parameters/date' }, { $ref: '#/components/parameters/vendorId' }]
+      responses: { '200': { description: OK } }
+  /wait-times:
+    get:
+      summary: Average wait (ready_at - placed_at) per vendor, in minutes
+      parameters: [{ $ref: '#/components/parameters/date' }, { $ref: '#/components/parameters/vendorId' }]
+      responses: { '200': { description: OK } }
+  /peak-hours:
+    get:
+      summary: Orders placed per hour (Manila time)
+      parameters: [{ $ref: '#/components/parameters/date' }, { $ref: '#/components/parameters/vendorId' }]
+      responses: { '200': { description: OK } }
+  /unclaimed-rate:
+    get:
+      summary: Unclaimed rate = unclaimed / (claimed + unclaimed), pre-orders only
+      parameters: [{ $ref: '#/components/parameters/date' }, { $ref: '#/components/parameters/vendorId' }]
+      responses: { '200': { description: OK } }
+  /summary:
+    get:
+      summary: All five reports in one response (used by the dashboards)
+      parameters: [{ $ref: '#/components/parameters/date' }, { $ref: '#/components/parameters/vendorId' }]
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }

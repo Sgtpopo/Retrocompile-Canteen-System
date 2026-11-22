@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stall board · Pila</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="vendor.html"><span class="brand-mark">PILA</span><span class="brand-sub">Stall board</span></a>
+    <span class="spacer"></span>
+    <div class="who" data-who></div>
+    <div id="bell"></div>
+    <button class="btn ghost small" data-logout type="button">Log out</button>
+  </header>
+
+  <main class="page">
+    <div class="stall-bar">
+      <div class="stall-name"><span class="emoji" id="stallEmoji">🍽️</span><div><h1 id="stallName" style="margin:0">Your stall</h1><span class="muted small" id="nowServing"></span></div></div>
+      <span class="spacer" style="flex:1"></span>
+      <label class="switch" title="Open or close your stall for new orders">
+        <input type="checkbox" id="openToggle"><span class="track"></span><span id="openLabel">…</span>
+      </label>
+    </div>
+
+    <div class="stats" id="stats">
+      <div class="stat accent"><div class="k">Sales today</div><div class="v" id="stSales">–</div></div>
+      <div class="stat"><div class="k">Claimed orders</div><div class="v" id="stClaimed">–</div></div>
+      <div class="stat"><div class="k">Avg wait</div><div class="v" id="stWait">–</div></div>
+      <div class="stat"><div class="k">Unclaimed rate</div><div class="v" id="stUnclaimed">–</div></div>
+      <div class="stat"><div class="k">In queue</div><div class="v" id="stQueue">–</div></div>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <section class="card">
+      <div class="card-head"><h2>Done today</h2><span class="muted small" id="doneCount"></span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>#</th><th>Student</th><th>Items</th><th>Total</th><th>Placed</th><th>Status</th></tr></thead>
+        <tbody id="doneRows"></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Menu manager</h2><span class="muted small">Changes apply to new orders right away</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Item</th><th>Price (₱)</th><th>Stock</th><th>Prep (min)</th><th>Available</th><th></th></tr></thead>
+        <tbody id="menuRows"></tbody>
+      </table></div>
+      <form id="addItem" class="add-form">
+        <div><label for="newName">New item</label><input id="newName" type="text" required placeholder="e.g. Lumpiang Shanghai"></div>
+        <div><label for="newPrice">Price</label><input id="newPrice" type="number" min="0" step="0.25" required value="50"></div>
+        <div><label for="newStock">Stock</label><input id="newStock" type="number" min="0" step="1" required value="20"></div>
+        <div><label for="newPrep">Prep</label><input id="newPrep" type="number" min="0" step="1" required value="5"></div>
+        <button class="btn mustard" type="submit">Add</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const user = App.requireRole('vendor');
+    App.initHeader(user, 'Vendor');
+    const { esc, money } = App;
+    const vendorId = user.vendorId;
+    let orders = [];
+    let vendor = null;
+
+    const COLS = [
+      ['PLACED', 'Placed'],
+      ['ACCEPTED', 'Accepted'],
+      ['PREPARING', 'Preparing'],
+      ['READY', 'Ready'],
+    ];
+    const ACTIONS = {
+      PLACED: [['ACCEPTED', 'Accept', 'leaf'], ['CANCELLED', 'Reject', 'secondary']],
+      ACCEPTED: [['PREPARING', 'Start preparing', 'mustard']],
+      PREPARING: [['READY', 'Mark ready', 'leaf']],
+      READY: [['CLAIMED', 'Claimed & paid', '']],
+    };
+
+    // ---------- stall ----------
+    async function loadVendor() {
+      try {
+        const vendors = await App.api('/menu/vendors');
+        vendor = vendors.find((v) => v.id === vendorId);
+      } catch (e) { App.toast('Menu service unavailable', e.message, 'error'); return; }
+      if (!vendor) return;
+      document.getElementById('stallName').textContent = vendor.name;
+      document.getElementById('stallEmoji').textContent = vendor.emoji || '🍽️';
+      document.title = `${vendor.name} · Pila`;
+      document.getElementById('openToggle').checked = vendor.isOpen;
+      document.getElementById('openLabel').textContent = vendor.isOpen ? 'Open for orders' : 'Closed';
+    }
+
+    document.getElementById('openToggle').addEventListener('change', async (e) => {
+      const want = e.target.checked;
+      try {
+        vendor = await App.api(`/menu/vendors/${vendorId}`, { method: 'PATCH', body: { is_open: want } });
+        App.toast(want ? 'Stall is open' : 'Stall is closed', want ? 'Students can order again.' : 'New orders will be refused. Existing orders continue.');
+      } catch (err) {
+        App.toast('Could not update', err.message, 'error');
+        e.target.checked = !want;
+      }
+      document.getElementById('openLabel').textContent = e.target.checked ? 'Open for orders' : 'Closed';
+    });
+
+    // ---------- board ----------
+    async function loadOrders() {
+      try { orders = await App.api('/orders/vendor'); } catch (e) { App.toast('Orders unavailable', e.message, 'error'); return; }
+      renderBoard();
+      loadQueue();
+    }
+
+    async function loadQueue() {
+      try {
+        const q = await App.api(`/queue/vendor/${vendorId}`);
+        document.getElementById('nowServing').textContent = q.nowServing.length ? `Now serving: ${q.nowServing.map((n) => `#${n}`).join(', ')}` : 'Now serving: –';
+        document.getElementById('stQueue').textContent = q.waitingCount + q.preparing.length;
+      } catch { /* queue down */ }
+    }
+
+    function ageClass(o) {
+      const mins = (Date.now() - new Date(o.placedAt)) / 60000;
+      return mins > o.prepMinutes + 10 ? 'late' : '';
+    }
+
+    function renderBoard() {
+      document.getElementById('board').innerHTML = COLS.map(([status, label]) => {
+        const list = orders.filter((o) => o.status === status);
+        return `<div class="col c-${status}">
+          <div class="col-head"><span>${label}</span><span class="count">${list.length}</span></div>
+          ${list.length ? list.map((o) => `
+            <div class="order-card">
+              <div class="top"><span class="num">#${o.queueNumber ?? '–'}</span><span class="price">${money(o.total)}</span></div>
+              <div><b>${esc(o.studentName)}</b> <span class="age ${ageClass(o)}" data-ago="${o.placedAt}">${App.ago(o.placedAt)}</span></div>
+              <ul>${o.items.map((i) => `<li>${i.qty}× ${esc(i.name)}</li>`).join('')}</ul>
+              ${o.note ? `<div class="note">📝 ${esc(o.note)}</div>` : ''}
+              ${status === 'READY' ? `<div class="small muted">Ready since ${App.time(o.readyAt)}</div>` : ''}
+              <div class="actions">${ACTIONS[status].map(([to, text, cls]) => `<button class="btn small ${cls}" data-id="${o.id}" data-to="${to}">${text}</button>`).join('')}</div>
+            </div>`).join('') : '<div class="empty">Nothing here</div>'}
+        </div>`;
+      }).join('');
+
+      const done = orders.filter((o) => !ACTIONS[o.status]);
+      document.getElementById('doneCount').textContent = `${done.length} order${done.length === 1 ? '' : 's'}`;
+      document.getElementById('doneRows').innerHTML = done.length ? done.map((o) => `
+        <tr><td><b>${o.channel === 'WALKIN' ? 'POS' : `#${o.queueNumber ?? '–'}`}</b></td><td>${esc(o.studentName)}</td>
+        <td>${o.items.map((i) => `${i.qty}× ${esc(i.name)}`).join(', ')}</td><td>${money(o.total)}</td>
+        <td>${App.time(o.placedAt)}</td><td><span class="badge s-${o.status}">${o.status}</span>${o.cancelReason ? `<br><span class="small muted">${esc(o.cancelReason)}</span>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="6" class="muted">Nothing yet today.</td></tr>';
+    }
+
+    document.getElementById('board').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-to]');
+      if (!b) return;
+      const body = { status: b.dataset.to };
+      if (body.status === 'CANCELLED') {
+        const reason = window.prompt('Reason for rejecting this order (shown to the student):', 'Sorry, we ran out of an ingredient');
+        if (reason === null) return;
+        body.reason = reason;
+      }
+      b.disabled = true;
+      try {
+        const o = await App.api(`/orders/${b.dataset.id}/status`, { method: 'PATCH', body });
+        App.toast(`#${o.queueNumber} → ${o.status}`, o.status === 'CLAIMED' ? `Collected ${money(o.total)}` : '', o.status === 'CANCELLED' ? 'error' : 'success');
+      } catch (err) { App.toast('Could not update order', err.message, 'error'); }
+      loadOrders();
+      if (['CLAIMED', 'CANCELLED'].includes(body.status)) { loadSummary(); loadMenu(); }
+    });
+
+    // ---------- summary (Reporting API) ----------
+    async function loadSummary() {
+      try {
+        const s = await App.api('/reports/summary');
+        document.getElementById('stSales').textContent = money(s.sales.totalSales);
+        document.getElementById('stClaimed').textContent = s.sales.claimedOrders;
+        document.getElementById('stWait').textContent = s.waitTimes.overall.avgWaitMinutes == null ? '–' : `${s.waitTimes.overall.avgWaitMinutes}m`;
+        document.getElementById('stUnclaimed').textContent = `${Math.round(s.unclaimedRate.overall.rate * 100)}%`;
+      } catch { /* reporting down: keep last values */ }
+    }
+
+    // ---------- menu manager ----------
+    let menu = [];
+    async function loadMenu() {
+      try { menu = await App.api(`/menu/vendors/${vendorId}/items`); } catch { return; }
+      document.getElementById('menuRows').innerHTML = menu.map((it) => `
+        <tr data-item="${it.id}">
+          <td><b>${esc(it.name)}</b>${it.soldOut ? ' <span class="badge closed">sold out</span>' : ''}</td>
+          <td><input type="number" min="0" step="0.25" value="${it.price}" data-f="price"></td>
+          <td><input type="number" min="0" step="1" value="${it.stock}" data-f="stock"></td>
+          <td><input type="number" min="0" step="1" value="${it.prepMinutes}" data-f="prep_minutes"></td>
+          <td><label class="switch"><input type="checkbox" ${it.isAvailable ? 'checked' : ''} data-f="is_available"><span class="track"></span></label></td>
+          <td><button class="btn small secondary" data-save="${it.id}" type="button">Save</button></td>
+        </tr>`).join('');
+    }
+
+    document.getElementById('menuRows').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-save]');
+      if (!b) return;
+      const row = b.closest('tr');
+      const get = (f) => row.querySelector(`[data-f="${f}"]`);
+      const body = {
+        price: Number(get('price').value),
+        stock: Number(get('stock').value),
+        prep_minutes: Number(get('prep_minutes').value),
+        is_available: get('is_available').checked,
+      };
+      try {
+        const it = await App.api(`/menu/items/${b.dataset.save}`, { method: 'PATCH', body });
+        App.toast('Saved', `${it.name}: ${money(it.price)}, ${it.stock} in stock${it.isAvailable ? '' : ', unavailable'}`, 'success');
+      } catch (err) { App.toast('Could not save', err.message, 'error'); }
+      loadMenu();
+    });
+    // Toggling "available" saves immediately (handy for "sold out mid-rush").
+    document.getElementById('menuRows').addEventListener('change', (e) => {
+      if (e.target.dataset.f === 'is_available') e.target.closest('tr').querySelector('[data-save]').click();
+    });
+
+    document.getElementById('addItem').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const it = await App.api(`/menu/vendors/${vendorId}/items`, {
+          method: 'POST',
+          body: { name: newName.value, price: Number(newPrice.value), stock: Number(newStock.value), prep_minutes: Number(newPrep.value) },
+        });
+        App.toast('Item added', it.name, 'success');
+        newName.value = '';
+        loadMenu();
+      } catch (err) { App.toast('Could not add item', err.message, 'error'); }
+    });
+
+    // ---------- live ----------
+    App.mountBell(document.getElementById('bell'), {
+      onNotification: () => { loadOrders(); loadSummary(); loadMenu(); },
+    });
+    setInterval(() => document.querySelectorAll('[data-ago]').forEach((el) => { el.textContent = App.ago(el.dataset.ago); }), 15000);
+    setInterval(loadOrders, 15000); // backup in case the Notification service is down
+    setInterval(loadSummary, 30000);
+
+    loadVendor();
+    loadOrders();
+    loadSummary();
+    loadMenu();
+  </script>
+</body>
+</html>

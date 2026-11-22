@@ -1,0 +1,31 @@
+{
+  "name": "canteen-poc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Campus Canteen Pre-Order and Queue Management System - six integrated RESTful APIs (INTE 301, RetroCompile)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:setup": "node scripts/db-setup.js",
+    "db:reset": "node scripts/db-setup.js --reset",
+    "seed": "node scripts/seed.js",
+    "start": "concurrently -n gateway,auth,menu,order,queue,notify,report -c white.bold,yellow.bold,green.bold,red.bold,cyan.bold,magenta.bold,blue.bold \"node gateway/index.js\" \"node services/auth/index.js\" \"node services/menu/index.js\" \"node services/order/index.js\" \"node services/queue/index.js\" \"node services/notification/index.js\" \"node services/reporting/index.js\"",
+    "demo": "npm run db:reset && npm run seed && npm start",
+    "smoke": "node scripts/smoke-test.js",
+    "pos": "node pos/server.js",
+    "service": "node scripts/run-service.js",
+    "stop-service": "node scripts/stop-service.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "concurrently": "^9.1.2",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "http-proxy-middleware": "^3.0.3",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.6.1"
+  }
+}

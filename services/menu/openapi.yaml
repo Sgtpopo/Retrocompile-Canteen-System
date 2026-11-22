@@ -1,0 +1,186 @@
+openapi: 3.0.3
+info:
+  title: Vendor & Menu API
+  version: 1.0.0
+  description: |
+    Owns vendors (stalls), menu items and stock (schema `menu`).
+    Stock is reserved atomically by the Order service through `/internal/reserve`.
+servers:
+  - url: http://localhost:4002
+tags:
+  - name: Vendors
+  - name: Items
+  - name: Internal
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceKey: { type: apiKey, in: header, name: X-Service-Key }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    Vendor:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: string }
+        emoji: { type: string }
+        isOpen: { type: boolean }
+        itemCount: { type: integer }
+    Item:
+      type: object
+      properties:
+        id: { type: integer }
+        vendorId: { type: integer }
+        name: { type: string }
+        price: { type: number, example: 65 }
+        prepMinutes: { type: integer }
+        stock: { type: integer }
+        isAvailable: { type: boolean }
+        soldOut: { type: boolean }
+    ItemInput:
+      type: object
+      properties:
+        name: { type: string, example: Lumpiang Shanghai }
+        price: { type: number, example: 45 }
+        prep_minutes: { type: integer, example: 4 }
+        stock: { type: integer, example: 20 }
+        is_available: { type: boolean, example: true }
+    ItemQty:
+      type: object
+      required: [itemId, qty]
+      properties:
+        itemId: { type: integer }
+        qty: { type: integer, minimum: 1 }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses: { '200': { description: OK } }
+  /vendors:
+    get:
+      tags: [Vendors]
+      summary: All vendors with open/closed state
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Vendor' } } } } }
+  /vendors/{id}:
+    patch:
+      tags: [Vendors]
+      summary: Open or close a stall (own vendor or admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_open]
+              properties: { is_open: { type: boolean } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Vendor' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /vendors/{id}/items:
+    get:
+      tags: [Items]
+      summary: Menu items of a vendor
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Item' } } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Items]
+      summary: Add a menu item (own vendor or admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ItemInput' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /items/{id}:
+    patch:
+      tags: [Items]
+      summary: Update price, stock, prep_minutes, is_available (own vendor or admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ItemInput' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /internal/reserve:
+    post:
+      tags: [Internal]
+      summary: Atomically reserve stock for an order (all items or nothing)
+      description: |
+        Runs `UPDATE ... SET stock = stock - qty WHERE stock >= qty AND is_available`
+        for every item inside one transaction. Any failure rolls back everything.
+      security: [{ serviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vendorId, items]
+              properties:
+                vendorId: { type: integer }
+                items: { type: array, items: { $ref: '#/components/schemas/ItemQty' } }
+      responses:
+        '200':
+          description: Reserved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  vendor: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        itemId: { type: integer }
+                        name: { type: string }
+                        price: { type: number }
+                        qty: { type: integer }
+                        prepMinutes: { type: integer }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: 'Vendor is closed, or an item is out of stock', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /internal/release:
+    post:
+      tags: [Internal]
+      summary: Put reserved stock back (cancelled or failed orders)
+      security: [{ serviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/ItemQty' } }
+      responses:
+        '200': { description: OK }
+  /internal/items:
+    get:
+      tags: [Internal]
+      summary: All items with vendor names (used by Reporting)
+      security: [{ serviceKey: [] }]
+      responses:
+        '200': { description: OK }

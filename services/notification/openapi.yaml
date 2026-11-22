@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: Notification API
+  version: 1.0.0
+  description: |
+    In-app notifications (schema `notify`). Notifications are saved, then pushed live
+    to open Server-Sent Events connections. `EventSource` cannot send headers, so the
+    stream takes the JWT as `?token=`.
+
+    This service is **non-critical**: if it is down, orders still go through.
+servers:
+  - url: http://localhost:4005
+tags:
+  - name: Public
+  - name: Internal
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceKey: { type: apiKey, in: header, name: X-Service-Key }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    Notification:
+      type: object
+      properties:
+        id: { type: integer }
+        userId: { type: integer, nullable: true }
+        vendorId: { type: integer, nullable: true }
+        title: { type: string }
+        message: { type: string }
+        orderId: { type: integer, nullable: true }
+        isRead: { type: boolean }
+        createdAt: { type: string, format: date-time }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses: { '200': { description: OK } }
+  /:
+    get:
+      tags: [Public]
+      summary: My newest 50 notifications (by user, plus by stall for vendors)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Notification' } } } } }
+  /stream:
+    get:
+      tags: [Public]
+      summary: Live notification stream (Server-Sent Events)
+      description: 'Each event is `data: <Notification JSON>`. A `: ping` comment is sent every 20 s.'
+      parameters: [{ name: token, in: query, required: true, schema: { type: string }, description: JWT }]
+      responses:
+        '200': { description: text/event-stream }
+        '401': { $ref: '#/components/responses/Error' }
+  /{id}/read:
+    patch:
+      tags: [Public]
+      summary: Mark one notification as read (owner only)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Notification' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /read-all:
+    post:
+      tags: [Public]
+      summary: Mark all my notifications as read
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK }
+  /internal/notify:
+    post:
+      tags: [Internal]
+      summary: Save a notification and push it to matching SSE connections
+      security: [{ serviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, message]
+              properties:
+                userId: { type: integer, description: Target a user }
+                vendorId: { type: integer, description: Target every user of a stall }
+                title: { type: string, example: New order }
+                message: { type: string, example: 'New order #Q-12 from Juan dela Cruz' }
+                orderId: { type: integer }
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notification: { $ref: '#/components/schemas/Notification' }
+                  delivered: { type: integer, description: Open connections it was pushed to }
+        '400': { $ref: '#/components/responses/Error' }

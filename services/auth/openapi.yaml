@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: Auth API
+  version: 1.0.0
+  description: |
+    Issues JWTs and owns user accounts, strikes and blocks (schema `auth`).
+    Other services verify the JWT on their own; they only call the `/internal/*`
+    endpoints (with `X-Service-Key`) for block status and strikes.
+servers:
+  - url: http://localhost:4001
+tags:
+  - name: Public
+  - name: Admin
+  - name: Internal
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceKey: { type: apiKey, in: header, name: X-Service-Key }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [student, vendor, admin] }
+        vendorId: { type: integer, nullable: true }
+        strikes: { type: integer }
+        blockedUntil: { type: string, format: date-time, nullable: true }
+        blocked: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AuthResult:
+      type: object
+      properties:
+        token: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    UserStatus:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        blocked: { type: boolean }
+        blockedUntil: { type: string, format: date-time, nullable: true }
+        strikes: { type: integer }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses: { '200': { description: OK } }
+  /register:
+    post:
+      tags: [Public]
+      summary: Register a new student account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, example: Pedro Penduko }
+                email: { type: string, example: pedro@canteen.test }
+                password: { type: string, minLength: 6, example: student123 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /login:
+    post:
+      tags: [Public]
+      summary: Log in and receive a JWT (blocked students can still log in)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: juan@canteen.test }
+                password: { type: string, example: student123 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /me:
+    get:
+      tags: [Public]
+      summary: Current user, including strikes and blockedUntil
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /users:
+    get:
+      tags: [Admin]
+      summary: List all users (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/User' } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  /users/{id}/unblock:
+    post:
+      tags: [Admin]
+      summary: Reset strikes to 0 and clear blockedUntil (admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /internal/users/{id}/status:
+    get:
+      tags: [Internal]
+      summary: Block status of a user (called by Order before placing an order)
+      security: [{ serviceKey: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/UserStatus' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /internal/users/{id}/strike:
+    post:
+      tags: [Internal]
+      summary: Add one no-show strike; blocks the user once STRIKE_LIMIT is reached
+      security: [{ serviceKey: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: New status, content: { application/json: { schema: { $ref: '#/components/schemas/UserStatus' } } } }
+        '404': { $ref: '#/components/responses/Error' }

@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: Queue API
+  version: 1.0.0
+  description: |
+    Owns queue numbers and tickets (schema `queue`). One queue per vendor per day;
+    numbers restart at 1 daily and come from an atomic upsert on `queue.counters`.
+
+    **ETA** = sum of prep minutes of that vendor's tickets ahead that are still
+    WAITING or PREPARING + this order's own prep minutes. Recomputed on every read.
+servers:
+  - url: http://localhost:4004
+tags:
+  - name: Public
+  - name: Internal
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceKey: { type: apiKey, in: header, name: X-Service-Key }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    TicketInfo:
+      type: object
+      properties:
+        orderId: { type: integer }
+        vendorId: { type: integer }
+        queueNumber: { type: integer }
+        status: { type: string, enum: [WAITING, PREPARING, READY, DONE] }
+        position: { type: integer, description: Tickets ahead that are still WAITING or PREPARING }
+        etaMinutes: { type: integer }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses: { '200': { description: OK } }
+  /vendor/{vendorId}:
+    get:
+      tags: [Public]
+      summary: Today's queue board for a vendor
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: vendorId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nowServing: { type: array, items: { type: integer }, description: Queue numbers that are READY }
+                  preparing: { type: array, items: { type: integer } }
+                  waiting: { type: array, items: { type: integer } }
+                  waitingCount: { type: integer }
+  /order/{orderId}:
+    get:
+      tags: [Public]
+      summary: Queue number, position and live ETA for one order
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: orderId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TicketInfo' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /internal/tickets:
+    post:
+      tags: [Internal]
+      summary: Issue the next queue number for an order
+      security: [{ serviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, vendorId, prepMinutes]
+              properties:
+                orderId: { type: integer }
+                vendorId: { type: integer }
+                prepMinutes: { type: integer }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TicketInfo' } } } }
+  /internal/tickets/{orderId}:
+    patch:
+      tags: [Internal]
+      summary: Sync ticket status from an order status
+      description: PLACED/ACCEPTED → WAITING, PREPARING → PREPARING, READY → READY, CLAIMED/UNCLAIMED/CANCELLED → DONE
+      security: [{ serviceKey: [] }]
+      parameters: [{ name: orderId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderStatus]
+              properties:
+                orderStatus: { type: string, enum: [PLACED, ACCEPTED, PREPARING, READY, CLAIMED, UNCLAIMED, CANCELLED] }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TicketInfo' } } } }
+        '404': { $ref: '#/components/responses/Error' }
