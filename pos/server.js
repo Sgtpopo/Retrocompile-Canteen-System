@@ -22,6 +22,7 @@ const TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
+  '.woff2': 'font/woff2',
 };
 
 const time = () => new Date().toLocaleTimeString('en-GB', { hour12: false });

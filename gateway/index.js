@@ -1,4 +1,5 @@
 // Gateway (port 3000): serves the frontend, proxies /api/<service>/* and aggregates health.
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
@@ -73,9 +74,14 @@ for (const s of SERVICES) {
 }
 
 app.use('/api', (req, res) => res.status(404).json({ error: `Unknown API route: ${req.originalUrl}` }));
-app.use(express.static(path.join(__dirname, '..', 'web'), { extensions: ['html'] }));
+// Serve the React build (frontend/dist) when it exists; otherwise fall back to the original web/ placeholder.
+const DIST = path.join(__dirname, '..', 'frontend', 'dist');
+const useReact = fs.existsSync(path.join(DIST, 'index.html'));
+app.use(express.static(useReact ? DIST : path.join(__dirname, '..', 'web'), { extensions: ['html'] }));
+// Client-side routes (/stalls/1, /vendor/queue, ...) all get index.html.
+if (useReact) app.use((req, res) => res.sendFile(path.join(DIST, 'index.html')));
 
 app.listen(config.ports.gateway, () => {
-  log(`Gateway + frontend on http://localhost:${config.ports.gateway}`);
+  log(`Gateway + ${useReact ? 'React frontend (frontend/dist)' : 'web/ frontend'} on http://localhost:${config.ports.gateway}`);
   for (const s of SERVICES) log(`  ${s.prefix.padEnd(13)} -> ${s.url}`);
 });
