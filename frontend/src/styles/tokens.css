@@ -1,0 +1,31 @@
+/* Pila design tokens. Colors are sampled from the finalized PDF: re-check against Figma and adjust here only. */
+:root {
+  --green-900: #16302a;   /* hero blocks, staff nav, headings */
+  --green-700: #2c4a40;
+  --lime: #d9f274;        /* primary action, active nav */
+  --lime-strong: #c9e85a;
+  --mint: #e8f1d6;        /* secondary buttons, open pills, info notes */
+  --bg: #f6f5ee;          /* page background */
+  --surface: #ffffff;
+  --chip: #eceee8;        /* neutral pills, column backgrounds */
+  --peach: #ffeed4;       /* warning / preparing / item numbers */
+  --rose: #fbe8df;        /* errors, closed, blocked */
+  --rose-ink: #7a2e22;
+  --bar: #aac46a;         /* chart bars */
+  --ink: #16302a;
+  --ink-soft: #55665e;
+  --line: #e2e3d9;
+
+  --radius-xl: 28px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-pill: 999px;
+
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+
+  --fs-eyebrow: 0.75rem;
+  --fs-small: 0.875rem;
+  --fs-body: 1rem;
+  --fs-h2: 1.5rem;
+  --fs-h1: 2rem;
+}

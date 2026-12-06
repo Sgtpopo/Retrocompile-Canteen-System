@@ -8,19 +8,24 @@
   <link rel="stylesheet" href="pos.css">
 </head>
 <body>
-  <!-- ============ LOGIN ============ -->
+  <!-- ============ SIGN IN (provisional: not in the Figma yet) ============ -->
   <section id="loginView" class="login">
     <form id="loginForm" class="login-card">
-      <div class="logo">Tinda<b>POS</b></div>
-      <p class="sub">Counter point-of-sale · runs on the Pila canteen APIs</p>
-      <label for="email">Stall account email</label>
-      <input id="email" type="email" required autocomplete="username" placeholder="kuya@canteen.test">
-      <label for="password">Password</label>
-      <input id="password" type="password" required autocomplete="current-password">
-      <div class="err" id="loginError"></div>
-      <button class="btn primary big" type="submit">Open register</button>
+      <div class="brand big"><span class="mark">T.</span>TindaPOS</div>
+      <div class="hero">
+        <h1>Counter sales and pickups.</h1>
+        <p>Runs on the Pila canteen APIs. Sign in with a stall account.</p>
+      </div>
+      <label class="field" for="email">Stall account email
+        <input id="email" type="email" required autocomplete="username" placeholder="kuya@canteen.test">
+      </label>
+      <label class="field" for="password">Password
+        <input id="password" type="password" required autocomplete="current-password">
+      </label>
+      <div class="err" id="loginError" role="alert"></div>
+      <button class="btn primary block" type="submit">Open register</button>
       <div class="quick">
-        <span>Demo stalls:</span>
+        <span>Demo stalls</span>
         <button type="button" data-fill="kuya@canteen.test">Kuya's Snack Corner</button>
         <button type="button" data-fill="nena@canteen.test">Aling Nena</button>
       </div>
@@ -28,79 +33,84 @@
     </form>
   </section>
 
-  <!-- ============ REGISTER ============ -->
+  <!-- ============ WORKSPACE ============ -->
   <section id="appView" class="app" hidden>
-    <header class="bar">
-      <div class="logo small">Tinda<b>POS</b></div>
-      <div class="store"><span id="storeEmoji">🏪</span><div><b id="storeName">Store</b><small id="cashier"></small></div></div>
-      <button class="pill" id="openPill" type="button" title="Open or close the stall (Menu API)">…</button>
-      <nav class="tabs">
-        <button class="tab active" data-tab="sell" type="button">Sell</button>
-        <button class="tab" data-tab="pickup" type="button">Pickup <span class="count" id="readyCount" hidden>0</span></button>
+    <header class="nav">
+      <span class="brand"><span class="mark">T.</span>TindaPOS</span>
+      <nav class="tabs" aria-label="Primary">
+        <button class="tab active" data-tab="sell" type="button">Counter sale</button>
+        <button class="tab" data-tab="pickup" type="button">Pre-order pickup <span class="count" id="readyCount" hidden>0</span></button>
         <button class="tab" data-tab="today" type="button">Today</button>
       </nav>
-      <span class="grow"></span>
-      <span class="live" id="liveDot" title="Live pre-order feed (Notification API)"><i></i> live</span>
-      <span class="clock" id="clock"></span>
-      <button class="btn ghost" id="logoutBtn" type="button">Close register</button>
+      <div class="who"><span id="storeName">Store</span><button type="button" id="logoutBtn">Close register</button></div>
     </header>
 
-    <!-- SELL -->
-    <main class="tab-pane sell" data-pane="sell">
-      <div class="products">
-        <div class="pane-head"><h2>Items</h2><span class="muted" id="itemsNote"></span></div>
-        <div class="grid" id="productGrid"></div>
+    <main class="wrap">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">Tinda POS / Cashier workspace</div>
+          <h1 id="pageTitle">Counter sale</h1>
+          <p id="pageSub"></p>
+        </div>
+        <select class="select-pill" id="stallSelect" aria-label="Stall status">
+          <option value="open">Stall open</option>
+          <option value="closed">Stall closed</option>
+        </select>
       </div>
-      <aside class="ticket">
-        <div class="pane-head"><h2>Current sale</h2><button class="link" id="clearCart" type="button">Clear</button></div>
-        <div class="lines" id="cartLines"></div>
-        <div class="total-row"><span>Total</span><span class="amount" id="cartTotal">₱0.00</span></div>
-        <div class="pay" id="payBox"></div>
-        <input id="customer" type="text" maxlength="60" placeholder="Customer name (optional)">
-        <button class="btn primary big" id="chargeBtn" type="button" disabled>Charge</button>
-      </aside>
-    </main>
 
-    <!-- PICKUP -->
-    <main class="tab-pane pickup" data-pane="pickup" hidden>
-      <div class="pane-head">
-        <h2>Pre-order pickup</h2>
-        <form id="findForm" class="find">
-          <input id="findNo" type="number" min="1" placeholder="Queue no." aria-label="Queue number">
-          <button class="btn primary" type="submit">Find</button>
-        </form>
+      <!-- COUNTER SALE -->
+      <div class="pane layout" data-pane="sell">
+        <div class="col">
+          <div class="row between"><h2>Available items</h2><span class="pill mint">Live stock</span></div>
+          <div class="grid" id="productGrid"></div>
+          <section class="panel">
+            <div class="row between"><h2>Today’s reading</h2><span class="pill" id="readingPill">Before this sale</span></div>
+            <div class="reading" id="reading"></div>
+          </section>
+        </div>
+        <aside class="dark" id="salePanel" aria-label="Current sale"></aside>
       </div>
-      <p class="muted">Students pay here when they claim. Collecting payment marks the order <b>CLAIMED</b> in the Order API.</p>
-      <h3>Ready to claim</h3>
-      <div class="cards" id="readyCards"></div>
-      <h3>In the kitchen</h3>
-      <div class="kitchen" id="kitchenList"></div>
+
+      <!-- PRE-ORDER PICKUP -->
+      <div class="pane layout" data-pane="pickup" hidden>
+        <div class="col">
+          <div class="row between">
+            <h2>Ready at this stall</h2>
+            <div class="row">
+              <form id="findForm" class="find"><input id="findNo" type="number" min="1" placeholder="Ticket no." aria-label="Find ticket number"><button class="btn sm" type="submit">Find</button></form>
+              <span class="pill mint" id="readyPill">0 ready</span>
+            </div>
+          </div>
+          <div class="stack" id="readyCards"></div>
+          <section class="panel">
+            <div class="row between"><h2>Live pre-order feed</h2><span class="pill mint" id="feedPill">Listening</span></div>
+            <div id="feed" class="feed"></div>
+          </section>
+        </div>
+        <aside class="dark" id="claimPanel" aria-label="Collect payment"></aside>
+      </div>
+
+      <!-- TODAY (provisional: not in the Figma yet) -->
+      <div class="pane" data-pane="today" hidden>
+        <div class="row between"><h2>Today’s transactions</h2><button class="btn sm" id="refreshToday" type="button">Refresh</button></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="table-card"><div class="table-scroll"><table>
+          <thead><tr><th>Time</th><th>Ref</th><th>Type</th><th>Customer</th><th>Items</th><th>Paid via</th><th class="r">Total</th></tr></thead>
+          <tbody id="txRows"></tbody>
+        </table></div></div>
+        <p class="muted small">Totals come from the Reporting API and transactions from the Order API. TindaPOS stores nothing itself.</p>
+      </div>
     </main>
 
-    <!-- TODAY -->
-    <main class="tab-pane today" data-pane="today" hidden>
-      <div class="pane-head"><h2>Today's reading</h2><button class="btn" id="refreshToday" type="button">Refresh</button></div>
-      <div class="kpis" id="kpis"></div>
-      <h3>Transactions</h3>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Time</th><th>Ref</th><th>Type</th><th>Customer</th><th>Items</th><th>Paid via</th><th class="r">Total</th></tr></thead>
-        <tbody id="txRows"></tbody>
-      </table></div>
-      <p class="muted small">Totals from the Reporting API · transactions from the Order API · nothing is stored in TindaPOS.</p>
-    </main>
-
-    <footer class="status">
-      <span>Connected to <b id="apiUrl"></b></span>
-      <span class="svcs" id="svcs"></span>
-      <span class="grow"></span>
-      <span>API calls this session: <b id="callCount">0</b></span>
+    <footer class="conn-bar">
+      <span class="eyebrow">Pila API connection</span>
+      <span class="chips" id="svcs"></span>
+      <span class="total-online" id="online"></span>
     </footer>
   </section>
 
-  <!-- modal (payment for pickups, receipts) -->
-  <div class="modal" id="modal" hidden><div class="modal-box" id="modalBox"></div></div>
-  <div class="toasts" id="toasts"></div>
-
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div id="printArea" aria-hidden="true"></div>
   <script src="pos.js"></script>
 </body>
 </html>
