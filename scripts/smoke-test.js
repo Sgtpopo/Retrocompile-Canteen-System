@@ -208,7 +208,7 @@ async function main() {
     await check('Juan orders Adobo + Extra Rice and gets a queue number and ETA', async () => {
       order = await ok('POST', '/orders', {
         token: juan.token,
-        body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo Rice Meal').id, qty: 1 }, { itemId: item('Extra Rice').id, qty: 1 }], note: 'Smoke test' },
+        body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo').id, qty: 1 }, { itemId: item('Extra Rice').id, qty: 1 }], note: 'Smoke test' },
       });
       assert(order.status === 'PLACED', `status ${order.status}`);
       assert(Number.isInteger(order.queueNumber), 'no queue number');
@@ -480,11 +480,11 @@ async function main() {
         return `order #${o.queueNumber} placed while notify was down; notify restarted`;
       });
       await check('Queue down: ordering returns a clear 503 and no stock is lost', async () => {
-        const before = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo Rice Meal').stock;
+        const before = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo').stock;
         stopProc('queue');
         await waitHealth((h) => statusOf(h, 'queue') === 'down');
-        const r = await http('POST', '/orders', { token: juan.token, body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo Rice Meal').id, qty: 2 }] } });
-        const after = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo Rice Meal').stock;
+        const r = await http('POST', '/orders', { token: juan.token, body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo').id, qty: 2 }] } });
+        const after = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo').stock;
         startProc('queue');
         await waitHealth((h) => statusOf(h, 'queue') === 'up');
         assert(r.status === 503, `expected 503, got ${r.status}`);

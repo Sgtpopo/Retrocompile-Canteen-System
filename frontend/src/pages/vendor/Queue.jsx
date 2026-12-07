@@ -105,7 +105,7 @@ export default function Queue() {
             <div className="col-head"><span>{LABEL[s]}</span><span className="count">{inCol(s).length}</span></div>
             {inCol(s).map((o) => (
               <article className="ticket-card" key={o.id}>
-                <div className="head"><span className="no">#{o.queueNumber}</span><span className="name">{o.studentName}</span></div>
+                <div className="head"><span className="no">#{o.queueNumber}</span><span className="name">{(o.studentName || '').split(' ')[0]}</span></div>
                 <div>{o.items.map((i) => <div key={i.itemId}>{i.qty}× {i.name}</div>)}</div>
                 {o.note && <p className="note">“{o.note}”</p>}
                 <p className="note">{hint(o)}</p>

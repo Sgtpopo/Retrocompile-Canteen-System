@@ -10,10 +10,10 @@ const VENDORS = [
   {
     name: 'Kusina ni Aling Nena',
     emoji: '🍲',
-    description: 'Home-style Filipino rice meals, cooked fresh every morning.',
+    description: 'Filipino meals & rice',
     isOpen: true,
     items: [
-      ['Chicken Adobo Rice Meal', 65, 5, 30],
+      ['Chicken Adobo', 65, 5, 30],
       ['Pork Sinigang Rice Meal', 75, 6, 20],
       ['Tapsilog', 80, 7, 25],
       ['Pancit Canton', 50, 4, 2], // low stock for the race-condition demo
@@ -23,7 +23,7 @@ const VENDORS = [
   {
     name: "Kuya's Snack Corner",
     emoji: '🥤',
-    description: 'Merienda, cold drinks and halo-halo between classes.',
+    description: 'Merienda & cold drinks',
     isOpen: true,
     items: [
       ['Turon', 20, 3, 40],
@@ -36,7 +36,7 @@ const VENDORS = [
   {
     name: 'Café Kape',
     emoji: '☕',
-    description: 'Brewed coffee and pastries. Closed for the day.',
+    description: 'Coffee & light bites',
     isOpen: false,
     items: [
       ['Brewed Barako Coffee', 40, 3, 30],
@@ -47,7 +47,7 @@ const VENDORS = [
 ];
 
 const USERS = [
-  { name: 'Canteen Admin', email: 'admin@canteen.test', password: 'admin123', role: 'admin' },
+  { name: 'Canteen Office', email: 'admin@canteen.test', password: 'admin123', role: 'admin' },
   { name: 'Aling Nena', email: 'nena@canteen.test', password: 'vendor123', role: 'vendor', vendor: 0 },
   { name: 'Kuya Ben', email: 'kuya@canteen.test', password: 'vendor123', role: 'vendor', vendor: 1 },
   { name: 'Juan dela Cruz', email: 'juan@canteen.test', password: 'student123', role: 'student' },
@@ -56,17 +56,17 @@ const USERS = [
 
 // Past orders from earlier today: [student email, vendor index, [[item name, qty]], final status]
 const PAST_ORDERS = [
-  ['juan@canteen.test', 0, [['Chicken Adobo Rice Meal', 1], ['Extra Rice', 1]], 'CLAIMED'],
+  ['juan@canteen.test', 0, [['Chicken Adobo', 1], ['Extra Rice', 1]], 'CLAIMED'],
   ['maria@canteen.test', 1, [['Turon', 2], ['Iced Tea', 1]], 'CLAIMED'],
   ['maria@canteen.test', 0, [['Tapsilog', 1]], 'CLAIMED'],
   ['juan@canteen.test', 1, [['Siomai (4 pcs)', 1], ['Iced Tea', 1]], 'CLAIMED'],
   ['juan@canteen.test', 0, [['Pork Sinigang Rice Meal', 1]], 'CLAIMED'],
-  ['maria@canteen.test', 0, [['Chicken Adobo Rice Meal', 1]], 'UNCLAIMED'],
+  ['maria@canteen.test', 0, [['Chicken Adobo', 1]], 'UNCLAIMED'],
   ['juan@canteen.test', 1, [['Halo-Halo', 1]], 'CLAIMED'],
   ['maria@canteen.test', 0, [['Pork Sinigang Rice Meal', 1]], 'CANCELLED'],
   ['juan@canteen.test', 0, [['Tapsilog', 1], ['Extra Rice', 1]], 'CLAIMED'],
   ['maria@canteen.test', 1, [['Banana Cue', 2]], 'CLAIMED'],
-  ['juan@canteen.test', 0, [['Chicken Adobo Rice Meal', 2]], 'CLAIMED'],
+  ['juan@canteen.test', 0, [['Chicken Adobo', 2]], 'CLAIMED'],
   // Counter sales rung up on the TindaPOS client (no student, no queue ticket).
   [null, 1, [['Turon', 3], ['Iced Tea', 1]], 'WALKIN', 'CASH'],
   [null, 0, [['Pork Sinigang Rice Meal', 1], ['Extra Rice', 1]], 'WALKIN', 'GCASH'],
