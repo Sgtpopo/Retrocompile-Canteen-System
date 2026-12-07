@@ -1,0 +1,10 @@
+# Store and check out text files with LF on every OS, so Windows and macOS/Linux
+# teammates don't get whole-file diffs or CRLF warnings.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary

@@ -74,14 +74,25 @@ for (const s of SERVICES) {
 }
 
 app.use('/api', (req, res) => res.status(404).json({ error: `Unknown API route: ${req.originalUrl}` }));
-// Serve the React build (frontend/dist) when it exists; otherwise fall back to the original web/ placeholder.
+// Serve the React build (frontend/dist). Client-side routes (/stalls/1, /vendor/queue, ...) all get index.html.
+// Checked per request, so running `npm run build` while the gateway is up works without a restart.
 const DIST = path.join(__dirname, '..', 'frontend', 'dist');
-const useReact = fs.existsSync(path.join(DIST, 'index.html'));
-app.use(express.static(useReact ? DIST : path.join(__dirname, '..', 'web'), { extensions: ['html'] }));
-// Client-side routes (/stalls/1, /vendor/queue, ...) all get index.html.
-if (useReact) app.use((req, res) => res.sendFile(path.join(DIST, 'index.html')));
+const INDEX = path.join(DIST, 'index.html');
+app.use(express.static(DIST));
+app.use((req, res) => {
+  if (fs.existsSync(INDEX)) return res.sendFile(INDEX);
+  res.status(503).type('html').send(
+    '<!DOCTYPE html><meta charset="utf-8"><title>Pila: frontend not built</title>' +
+      '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:64px auto;padding:0 20px;line-height:1.5">' +
+      '<h1>The Pila web app hasn’t been built yet</h1>' +
+      '<p>The APIs are running. To build the frontend, run this in the project folder, then reload:</p>' +
+      '<pre style="background:#eceee8;padding:12px 14px;border-radius:10px">npm run build</pre>' +
+      '<p>Or use <code>npm run demo</code>, which builds it, resets the demo data and starts everything.</p></body>'
+  );
+});
 
 app.listen(config.ports.gateway, () => {
-  log(`Gateway + ${useReact ? 'React frontend (frontend/dist)' : 'web/ frontend'} on http://localhost:${config.ports.gateway}`);
+  log(`Gateway + React frontend on http://localhost:${config.ports.gateway}`);
+  if (!fs.existsSync(INDEX)) log('  !! frontend/dist not found: run `npm run build` to build the web app');
   for (const s of SERVICES) log(`  ${s.prefix.padEnd(13)} -> ${s.url}`);
 });

@@ -75,7 +75,7 @@ Plain-text version:
 
 Swagger UI for each API: `http://localhost:400X/docs` (linked from each service card on the admin **System health** page).
 
-**Stack:** Node.js 20+ and Express, PostgreSQL via `pg` (raw SQL, no ORM), JWT (`jsonwebtoken`) and `bcryptjs`, `swagger-ui-express`, `http-proxy-middleware`, `concurrently`, `dotenv`. The frontend is React + Vite in `frontend/`; the gateway serves its build (`frontend/dist`) and falls back to the original plain-HTML pages in `web/` if it hasn't been built. No CDN, so it works offline. TindaPOS (`pos/`) stays plain HTML and JavaScript.
+**Stack:** Node.js 20+ and Express, PostgreSQL via `pg` (raw SQL, no ORM), JWT (`jsonwebtoken`) and `bcryptjs`, `swagger-ui-express`, `http-proxy-middleware`, `concurrently`, `dotenv`. The frontend is React + Vite in `frontend/`; the gateway serves its build (`frontend/dist`). No CDN, so it works offline. TindaPOS (`pos/`) stays plain HTML and JavaScript.
 
 ---
 
@@ -95,19 +95,20 @@ Swagger UI for each API: `http://localhost:400X/docs` (linked from each service 
    npm install
    npm run db:setup     # creates database "canteen" + the five schemas and tables
    npm run seed         # demo accounts, stalls, menus, and earlier orders for today
-   npm --prefix frontend install && npm --prefix frontend run build   # React app served by the gateway
+   npm run build        # installs and builds the React app in frontend/, served by the gateway
    npm start            # gateway + six APIs in one terminal (colored, named output)
    ```
-   Skip the frontend build and the gateway serves the older `web/` pages instead. Re-run the build after pulling frontend changes.
+   Re-run `npm run build` after pulling frontend changes. If you skip it, http://localhost:3000 shows a page telling you to build.
 4. Open **http://localhost:3000**.
 
 | Script | What it does |
 |---|---|
+| `npm run build` | Install and build the React frontend (`frontend/dist`) |
 | `npm run db:setup` | Create the database if missing, then the schemas and tables (safe to re-run) |
 | `npm run db:reset` | Drop and recreate all five schemas |
 | `npm run seed` | Clear and re-insert the demo data (idempotent) |
 | `npm start` | Run all 7 processes with `concurrently` |
-| `npm run demo` | `db:reset` + `seed` + `start`, a clean slate before presenting |
+| `npm run demo` | `build` + `db:reset` + `seed` + `start`, a clean slate before presenting |
 | `npm run smoke` | End-to-end acceptance test over real HTTP (see below) |
 | `npm run pos` | Start **TindaPOS**, the separate point-of-sale app, on http://localhost:5050 (see below) |
 | `npm run stop-service -- notify` | Stop one service by port (for the fault-tolerance demo) |
