@@ -5,7 +5,7 @@ import { useNotifications } from '../../notifications';
 import { ago } from '../../format';
 import { Banner } from '../../components/ui';
 
-// PROVISIONAL: the Alerts tab is not in the Figma yet. Sign out lives here until the header design has an account menu.
+// PROVISIONAL: the Alerts tab is not in the Figma yet. Sign out is also in the header (provisional until the design has an account menu).
 export default function Alerts() {
   const { user, logout } = useAuth();
   const { items, unread, connected, markAllRead } = useNotifications();

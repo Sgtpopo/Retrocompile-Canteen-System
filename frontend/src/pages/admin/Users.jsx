@@ -113,7 +113,7 @@ export default function Users() {
                   <td className="strong">{u.name}</td>
                   <td>{cap(u.role)}</td>
                   <td>{u.role === 'student' ? u.strikes : '—'}</td>
-                  <td><Pill tone={u.blocked ? 'rose' : ''}>{u.blocked ? `Blocked for ${daysLeft(u.blockedUntil)} day${daysLeft(u.blockedUntil) === 1 ? '' : 's'}` : 'Active'}</Pill></td>
+                  <td>{u.role !== 'student' ? '—' : <Pill tone={u.blocked ? 'rose' : ''}>{u.blocked ? `Blocked for ${daysLeft(u.blockedUntil)} day${daysLeft(u.blockedUntil) === 1 ? '' : 's'}` : 'Active'}</Pill>}</td>
                   <td>
                     {u.blocked
                       ? <button className="btn primary sm" disabled={busy === u.id} onClick={() => unblock(u)}>Unblock</button>

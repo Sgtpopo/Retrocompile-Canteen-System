@@ -7,6 +7,7 @@ import { Menu } from '../api';
 
 export function StudentLayout() {
   const { unread } = useNotifications();
+  const { logout } = useAuth();
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const tab = ({ isActive }) => (isActive ? 'active' : '');
@@ -14,9 +15,12 @@ export function StudentLayout() {
     <div className="student">
       <header className="student-top">
         <Link to="/" aria-label="Pila home"><Logo size="1.6rem" /></Link>
-        <Link to="/alerts" className={`pill ${unread ? 'lime' : ''}`}>
-          {unread ? `${unread} new alert${unread === 1 ? '' : 's'}` : 'Notifications'}
-        </Link>
+        <span className="row" style={{ gap: 8 }}>
+          <Link to="/alerts" className={`pill ${unread ? 'lime' : ''}`}>
+            {unread ? `${unread} new alert${unread === 1 ? '' : 's'}` : 'Notifications'}
+          </Link>
+          <button type="button" className="pill" onClick={logout}>Sign out</button>
+        </span>
       </header>
       <main className="student-main"><Outlet /></main>
       <nav className="tabbar" aria-label="Primary">

@@ -25,6 +25,7 @@ flowchart LR
     OR -- "4. notify (soft-fail)" --> NT
     RP -- "orders" --> OR
     RP -- "items" --> MN
+    AU -- "create stall<br/>(new vendor account)" --> MN
 
     subgraph PG["PostgreSQL · database canteen"]
       S1[(auth)]
@@ -47,7 +48,7 @@ Plain-text version:
                          │  HTTP + SSE, JWT
                          ▼
                ┌───────────────────┐
-               │  Gateway  :3000   │  serves /web, proxies /api/<svc>/*, /api/health
+               │  Gateway  :3000   │  serves the web app, proxies /api/<svc>/*, /api/health
                └───────────────────┘
      ┌──────────┬──────────┼──────────┬──────────┬──────────┐
      ▼          ▼          ▼          ▼          ▼          ▼
@@ -57,6 +58,7 @@ Plain-text version:
      │◄─────────┼───────────┘  └────────►│          │          │
      │          │   Order → Auth, Menu, Queue, Notification     │
      │          │◄──────────── Reporting → Menu, Order ─────────┘
+     └─────────►│   Auth → Menu (create the stall for a new vendor account)
      ▼          ▼          ▼          ▼          ▼
   [auth]     [menu]    [orders]    [queue]    [notify]     ← one PostgreSQL DB "canteen", five schemas
 ```
@@ -71,9 +73,9 @@ Plain-text version:
 | Notification API | 4005 | `/api/notify` | `notify` |
 | Reporting API | 4006 | `/api/reports` | none |
 
-Swagger UI for each API: `http://localhost:400X/docs` (also linked from the admin page and `/docs.html`).
+Swagger UI for each API: `http://localhost:400X/docs` (linked from each service card on the admin **System health** page).
 
-**Stack:** Node.js 20+ and Express, PostgreSQL via `pg` (raw SQL, no ORM), JWT (`jsonwebtoken`) and `bcryptjs`, `swagger-ui-express`, `http-proxy-middleware`, `concurrently`, `dotenv`. The frontend is plain HTML, CSS and JavaScript with no framework and no CDN, so it works offline.
+**Stack:** Node.js 20+ and Express, PostgreSQL via `pg` (raw SQL, no ORM), JWT (`jsonwebtoken`) and `bcryptjs`, `swagger-ui-express`, `http-proxy-middleware`, `concurrently`, `dotenv`. The frontend is React + Vite in `frontend/`; the gateway serves its build (`frontend/dist`) and falls back to the original plain-HTML pages in `web/` if it hasn't been built. No CDN, so it works offline. TindaPOS (`pos/`) stays plain HTML and JavaScript.
 
 ---
 
@@ -93,8 +95,10 @@ Swagger UI for each API: `http://localhost:400X/docs` (also linked from the admi
    npm install
    npm run db:setup     # creates database "canteen" + the five schemas and tables
    npm run seed         # demo accounts, stalls, menus, and earlier orders for today
+   npm --prefix frontend install && npm --prefix frontend run build   # React app served by the gateway
    npm start            # gateway + six APIs in one terminal (colored, named output)
    ```
+   Skip the frontend build and the gateway serves the older `web/` pages instead. Re-run the build after pulling frontend changes.
 4. Open **http://localhost:3000**.
 
 | Script | What it does |
@@ -177,7 +181,7 @@ Café Kape ☕ is seeded **closed** to show the closed-vendor state. Pancit Cant
 
 **Notifications.** Notifications are in-app only, over **Server-Sent Events**. They are saved to the database and also pushed live. `EventSource` can't send headers, so the stream takes the JWT as `?token=`. There is no SMS or email, to avoid cost.
 
-**Auth across APIs.** Auth issues an HS256 JWT (8 h) with `sub`, `role`, `name` and `vendorId`. **Every service verifies the token on its own** with the shared secret and doesn't call Auth per request. Services only call Auth's internal endpoints for data that changes: block status and strikes.
+**Auth across APIs.** Auth issues an HS256 JWT (8 h) with `sub`, `role`, `name` and `vendorId`. **Every service verifies the token on its own** with the shared secret and doesn't call Auth per request. Services only call Auth's internal endpoints for data that changes: block status and strikes. Auth itself calls Menu once, when an admin creates a vendor account (`POST /auth/users`): Menu creates the stall (closed) and Auth saves the vendor user linked to it.
 
 **Reporting.** Reporting owns no data. Per request it calls Order `/internal/orders` and Menu `/internal/items`, then computes sales per vendor, top 5 items, average wait (`ready_at − placed_at`), orders per hour, and unclaimed rate. Grouping by date and hour uses Asia/Manila time. Vendors see only their own stall and admins see all stalls.
 
@@ -186,6 +190,7 @@ Café Kape ☕ is seeded **closed** to show the closed-vendor state. Pancit Cant
 - *Sold out mid-rush:* vendor toggles *Available* off or sets stock to 0, and new orders get 409. Existing orders continue.
 - *Vendor closed:* reservation fails with `409 "Vendor is closed"`.
 - *Notification down:* the order still succeeds and a warning is logged. Non-critical services fail softly.
+- *New vendor account fails halfway:* if Auth can't save the user after Menu created the stall (for example a duplicate email), Auth asks Menu to delete that stall again, so no empty stall is left behind. Menu only deletes a stall that has no items yet.
 - *Menu or Queue down:* placing an order returns **503** with a clear message. If Queue fails after stock was reserved, the order is deleted and the stock is released first, so nothing is lost.
 
 **Choices we made that the spec left open.**
@@ -204,7 +209,7 @@ Café Kape ☕ is seeded **closed** to show the closed-vendor state. Pancit Cant
 
 **Before presenting:** run `npm run demo`. Open three browser windows side by side: **Student (Juan)**, **Vendor (Aling Nena)**, **Admin**. Keep the terminal visible.
 
-1. **Architecture (1 min).** Show the admin **System health** panel with six green services, then the API documentation cards or `/docs.html`. "Six independent APIs, each owns its own schema, and they only talk over HTTP."
+1. **Architecture (1 min).** Show the admin **System health** panel with six green services, then click **API documentation** on any service card to open its Swagger page. "Six independent APIs, each owns its own schema, and they only talk over HTTP."
 2. **Happy path (2 min).** Juan picks *Kusina ni Aling Nena* and adds Chicken Adobo + Extra Rice, then places the order. His queue ticket and ETA appear. Point at the terminal: the `[order]` lines show `-> AUTH`, `-> MENU`, `-> QUEUE`, `-> NOTIFY`. The order pops onto Aling Nena's board without a refresh. She clicks **Accept → Start preparing → Mark ready**, and Juan gets a live toast. She clicks **Claimed & paid**, and today's sales go up.
 3. **Race condition (1 min).** Open a private window as Maria. Juan and Maria each put **2× Pancit Canton** (stock 2) in the tray and click Place order at nearly the same time. One gets a queue number and the other gets "Pancit Canton is out of stock".
 4. **Closed vendor (15 s).** Juan opens *Café Kape* (greyed out, "Closed"), adds something and tries to order. He gets "Vendor is closed".

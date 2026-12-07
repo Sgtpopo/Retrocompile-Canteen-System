@@ -18,6 +18,10 @@ export function ago(iso) {
   return h < 24 ? `${h} h ago` : dateTime(iso);
 }
 
+// At or below this many servings, an item shows "Few orders left".
+export const FEW_LEFT = 5;
+export const isFewLeft = (item) => !item.soldOut && item.stock <= FEW_LEFT;
+
 export const itemSummary = (items = []) => items.map((i) => `${i.qty}× ${i.name}`).join(' · ');
 
 export const STATUS_LABEL = {

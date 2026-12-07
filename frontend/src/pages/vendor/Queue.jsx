@@ -120,7 +120,7 @@ export default function Queue() {
       <section className="panel">
         <h3 style={{ marginBottom: 10 }}>Most recent pickup</h3>
         {lastPickup ? (
-          <div className="row between">
+          <div className="row between pickup-row">
             <span><b>{lastPickup.channel === 'WALKIN' ? 'Counter sale' : `#${lastPickup.queueNumber}`}</b> · {lastPickup.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}</span>
             <span className="muted">{money(lastPickup.total)} paid at the counter · {time(lastPickup.claimedAt)}</span>
             <Pill tone="open">Claimed &amp; paid</Pill>
@@ -134,7 +134,7 @@ export default function Queue() {
           onClose={() => setClaiming(null)}
           actions={<>
             <button className="btn chip" onClick={() => setClaiming(null)}>Cancel</button>
-            <button className="btn primary" onClick={confirmClaim}>Confirm paid &amp; claimed</button>
+            <button className="btn primary" disabled={busy === claiming.id} onClick={confirmClaim}>{busy === claiming.id ? 'Saving…' : 'Confirm paid & claimed'}</button>
           </>}
         >
           <div className="row between" style={{ alignItems: 'baseline' }}>
