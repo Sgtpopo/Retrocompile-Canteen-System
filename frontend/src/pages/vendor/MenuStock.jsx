@@ -24,7 +24,7 @@ function ItemModal({ item, onClose, onSave }) {
   return (
     <Modal title={item ? `Edit ${item.name}` : 'Add item'} onClose={onClose} actions={<>
       <button className="btn chip" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={saving || !f.name.trim() || f.price === '' || f.stock === ''} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>
+      <button className="btn primary" disabled={saving || !f.name.trim() || f.price === '' || f.stock === ''} onClick={save}>{saving ? 'Saving…' : item ? 'Save changes' : 'Add item'}</button>
     </>}>
       <ErrorNote error={err} />
       <label className="field">Name<input value={f.name} onChange={set('name')} autoFocus /></label>

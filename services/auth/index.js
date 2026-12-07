@@ -6,6 +6,7 @@ const { createPool } = require('../../shared/db');
 const { HttpError, toId } = require('../../shared/errors');
 const { requireAuth, requireServiceKey, signToken } = require('../../shared/auth');
 const { createService, startService, log } = require('../../shared/service');
+const { callService } = require('../../shared/http');
 
 const NAME = 'auth';
 const db = createPool();
@@ -102,6 +103,47 @@ app.post('/users/:id/unblock', requireAuth('admin'), async (req, res) => {
   if (!rows.length) throw new HttpError(404, 'User not found');
   log(`admin ${req.user.name} unblocked user ${id} (${rows[0].email}), strikes reset`);
   res.json(toUser(rows[0]));
+});
+
+// Creates a vendor account AND its stall. Auth owns users, Menu owns stalls, so this is two steps:
+//   1. Menu creates the stall (closed), 2. Auth saves the vendor user pointing at it.
+// If step 2 fails, the stall is removed again so no orphan stall is left behind.
+app.post('/users', requireAuth('admin'), async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const stallName = String(req.body.stallName || '').trim();
+  const stallDescription = String(req.body.stallDescription || '').trim();
+  if (!name || !email || !password || !stallName) throw new HttpError(400, 'name, email, password and stallName are required');
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Please enter a valid email address');
+  if (password.length < 6) throw new HttpError(400, 'Password must be at least 6 characters');
+
+  // Fail fast on a duplicate email before anything is created in Menu.
+  const dup = await db.query('SELECT 1 FROM auth.users WHERE email = $1', [email]);
+  if (dup.rowCount) throw new HttpError(409, 'That email is already registered');
+
+  const stall = await callService(config.urls.menu, '/internal/vendors', {
+    method: 'POST', body: { name: stallName, description: stallDescription }, service: 'Menu',
+  });
+
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    const { rows } = await db.query(
+      `INSERT INTO auth.users (name, email, password_hash, role, vendor_id) VALUES ($1, $2, $3, 'vendor', $4) RETURNING ${COLS}`,
+      [name, email, hash, stall.id]
+    );
+    const user = toUser(rows[0]);
+    log(`admin ${req.user.name} created vendor account ${user.email} (id ${user.id}) for stall "${stall.name}" (id ${stall.id})`);
+    res.status(201).json({ user, stall });
+  } catch (err) {
+    try {
+      await callService(config.urls.menu, `/internal/vendors/${stall.id}`, { method: 'DELETE', service: 'Menu' });
+    } catch (undoErr) {
+      log(`WARNING: could not remove stall ${stall.id} after a failed account save: ${undoErr.message}`);
+    }
+    if (err.code === '23505') throw new HttpError(409, 'That email is already registered');
+    throw err;
+  }
 });
 
 // ---------- internal (service-to-service) ----------

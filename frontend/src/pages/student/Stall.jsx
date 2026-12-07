@@ -70,7 +70,8 @@ export default function Stall() {
       <div className="stack" style={{ gap: 12 }}>
         {items.map((it, i) => {
           const qty = cart.vendorId === vendorId ? cart.qtyOf(it.id) : 0;
-          const note = it.soldOut ? 'Sold out' : it.stock <= 5 ? `Only ${it.stock} left` : `${it.prepMinutes} min prep`;
+          // 1-3 left: exact number (it changes what a student can order). 4-5: a softer "Running low". Otherwise prep time.
+          const note = it.soldOut ? 'Sold out' : it.stock <= 3 ? `Only ${it.stock} left` : it.stock <= 5 ? 'Running low' : `${it.prepMinutes} min prep`;
           return (
             <div className="menu-item" key={it.id}>
               <span className="menu-no">{String(i + 1).padStart(2, '0')}</span>

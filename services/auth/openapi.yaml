@@ -106,6 +106,42 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/User' } } } } }
         '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Admin]
+      summary: Create a vendor account together with its stall (admin)
+      description: |
+        Auth owns users and Menu owns stalls, so this makes two calls: Menu creates the stall
+        (it starts **closed**), then Auth saves the vendor user linked to it. If saving the user
+        fails, the stall is removed again, so no orphan stall is left behind.
+        If the Menu service is down this returns 503 and nothing is created.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, stallName]
+              properties:
+                name: { type: string, description: Name of the person who runs the stall, example: Aling Nena }
+                email: { type: string, example: nena2@canteen.test }
+                password: { type: string, minLength: 6, example: vendor123 }
+                stallName: { type: string, maxLength: 60, example: Kusina ni Aling Nena }
+                stallDescription: { type: string, maxLength: 120, example: Filipino meals & rice }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  stall: { type: object, properties: { id: { type: integer }, name: { type: string }, description: { type: string }, isOpen: { type: boolean } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /users/{id}/unblock:
     post:
       tags: [Admin]

@@ -39,10 +39,9 @@ and falls back to the old `web/` placeholder when it doesn't. Open http://localh
 
 ## Not in the Figma yet (built provisionally, marked `PROVISIONAL` in code)
 
-Sign-in/register, My orders list, Alerts tab, Cancel order, Reject-with-reason dialog, Add/Edit item dialog,
+Create-vendor-account form (the endpoint exists: `POST /auth/users`), sign-in/register, My orders list, Alerts tab, Cancel order, Reject-with-reason dialog, Add/Edit item dialog,
 user View dialog, cancelled/unclaimed order states, account menu / sign out.
 
 ## Blocked on backend
 
-- **Create vendor account** (admin Users): button is disabled. Auth `/register` only creates students; needs an admin-only endpoint that creates a vendor and links a stall.
 - **Item categories** ("Main dish", "Side", "Snack"): `menu.items` has no category column, so the menu shows price and stock/prep time instead.

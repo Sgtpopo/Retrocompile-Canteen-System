@@ -122,6 +122,34 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /internal/vendors:
+    post:
+      tags: [Internal]
+      summary: Create a stall for a new vendor account (called by Auth; starts closed)
+      security: [{ serviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 60 }
+                description: { type: string, maxLength: 120 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Vendor' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+  /internal/vendors/{id}:
+    delete:
+      tags: [Internal]
+      summary: Undo a just-created stall when its vendor account could not be saved
+      description: Refuses (409) if the stall does not exist or already has menu items.
+      security: [{ serviceKey: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Deleted }
+        '409': { $ref: '#/components/responses/Error' }
   /internal/reserve:
     post:
       tags: [Internal]

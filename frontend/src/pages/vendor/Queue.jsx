@@ -19,6 +19,8 @@ export default function Queue() {
   const [actionError, setActionError] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState('');
+  const [claiming, setClaiming] = useState(null); // order being collected
+  const [pay, setPay] = useState('CASH');
 
   const { data, error, loading, reload } = useLive(async () => {
     const [orders, vendors] = await Promise.all([Orders.vendor(), Menu.vendors()]);
@@ -45,6 +47,10 @@ export default function Queue() {
   async function toggleOpen(e) {
     try { await Menu.setOpen(user.vendorId, e.target.value === 'open'); await reload(); } catch (err) { setActionError(err); }
   }
+  async function confirmClaim() {
+    await move(claiming, 'CLAIMED', { paymentMethod: pay });
+    setClaiming(null);
+  }
   async function confirmReject() {
     await move(rejecting, 'CANCELLED', { reason: reason.trim() });
     setRejecting(null); setReason('');
@@ -59,7 +65,7 @@ export default function Queue() {
       </>);
       case 'ACCEPTED': return <button className="btn" disabled={dis} onClick={() => move(o, 'PREPARING')}>Start preparing</button>;
       case 'PREPARING': return <button className="btn peach" disabled={dis} onClick={() => move(o, 'READY')}>Mark ready</button>;
-      case 'READY': return <button className="btn primary" disabled={dis} onClick={() => move(o, 'CLAIMED')}>Claimed &amp; paid</button>;
+      case 'READY': return <button className="btn primary" disabled={dis} onClick={() => { setClaiming(o); setPay('CASH'); }}>Claimed &amp; paid</button>;
       default: return null;
     }
   };
@@ -121,6 +127,29 @@ export default function Queue() {
           </div>
         ) : <p className="muted">No pickups yet today.</p>}
       </section>
+
+      {claiming && (
+        <Modal
+          title={`Collect payment · #${claiming.queueNumber}`}
+          onClose={() => setClaiming(null)}
+          actions={<>
+            <button className="btn chip" onClick={() => setClaiming(null)}>Cancel</button>
+            <button className="btn primary" onClick={confirmClaim}>Confirm paid &amp; claimed</button>
+          </>}
+        >
+          <div className="row between" style={{ alignItems: 'baseline' }}>
+            <span className="muted small">{claiming.studentName} · {claiming.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}</span>
+            <b style={{ fontSize: '1.8rem', letterSpacing: '-0.02em' }}>{money(claiming.total)}</b>
+          </div>
+          <div className="field">Payment method
+            <div className="pay-seg" role="group" aria-label="Payment method">
+              <button type="button" className={pay === 'CASH' ? 'on' : ''} onClick={() => setPay('CASH')}>Cash</button>
+              <button type="button" className={pay === 'GCASH' ? 'on' : ''} onClick={() => setPay('GCASH')}>GCash</button>
+            </div>
+          </div>
+          <p className="muted small">Verify the ticket number before releasing the food.</p>
+        </Modal>
+      )}
 
       {rejecting && (
         <Modal
