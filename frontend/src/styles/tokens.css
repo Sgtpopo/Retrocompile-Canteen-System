@@ -11,6 +11,9 @@
   --peach: #ffeed4;       /* warning / preparing / item numbers */
   --rose: #fbe8df;        /* errors, closed, blocked */
   --rose-ink: #7a2e22;
+  --red-soft: #fcdcda;    /* few orders left */
+  --red-soft-ink: #9f1f1f;
+  --red: #c62828;         /* out of stock (white text, 5.6:1) */
   --bar: #aac46a;         /* chart bars */
   --ink: #16302a;
   --ink-soft: #55665e;

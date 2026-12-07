@@ -145,6 +145,35 @@ app.patch('/items/:id', requireAuth('vendor', 'admin'), async (req, res) => {
 
 app.use('/internal', requireServiceKey);
 
+// Called by Auth when an admin creates a vendor account. The new stall starts CLOSED so students
+// never see an empty open stall; the vendor opens it from "Menu & stock" once items are added.
+app.post('/internal/vendors', async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const description = String(req.body?.description || '').trim();
+  if (!name) throw new HttpError(400, 'Stall name is required');
+  if (name.length > 60) throw new HttpError(400, 'Stall name must be 60 characters or fewer');
+  if (description.length > 120) throw new HttpError(400, 'Stall description must be 120 characters or fewer');
+  const { rows } = await db.query(
+    'INSERT INTO menu.vendors (name, description, is_open) VALUES ($1, $2, false) RETURNING *',
+    [name, description || null]
+  );
+  log(`stall created: "${name}" (id ${rows[0].id}), closed until the vendor opens it`);
+  res.status(201).json(toVendor(rows[0]));
+});
+
+// Undo for a stall that was created a moment ago but whose vendor account could not be saved.
+// Refuses to delete a stall that already has menu items.
+app.delete('/internal/vendors/:id', async (req, res) => {
+  const id = toId(req.params.id);
+  const { rowCount } = await db.query(
+    'DELETE FROM menu.vendors v WHERE v.id = $1 AND NOT EXISTS (SELECT 1 FROM menu.items i WHERE i.vendor_id = v.id)',
+    [id]
+  );
+  if (!rowCount) throw new HttpError(409, 'Stall not found, or it already has menu items');
+  log(`stall ${id} removed (vendor account creation was rolled back)`);
+  res.json({ deleted: true });
+});
+
 function readQtyList(items) {
   if (!Array.isArray(items) || !items.length) throw new HttpError(400, 'items must be a non-empty array');
   const merged = new Map();

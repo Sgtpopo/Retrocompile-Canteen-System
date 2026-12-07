@@ -208,7 +208,7 @@ async function main() {
     await check('Juan orders Adobo + Extra Rice and gets a queue number and ETA', async () => {
       order = await ok('POST', '/orders', {
         token: juan.token,
-        body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo Rice Meal').id, qty: 1 }, { itemId: item('Extra Rice').id, qty: 1 }], note: 'Smoke test' },
+        body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo').id, qty: 1 }, { itemId: item('Extra Rice').id, qty: 1 }], note: 'Smoke test' },
       });
       assert(order.status === 'PLACED', `status ${order.status}`);
       assert(Number.isInteger(order.queueNumber), 'no queue number');
@@ -332,6 +332,60 @@ async function main() {
       return `order #${o.queueNumber} placed, then rejected by vendor for cleanup`;
     });
 
+    section('Admin creates vendor accounts (Auth + Menu working together)');
+    const stamp = Date.now();
+    const newEmail = `smoke.vendor.${stamp}@canteen.test`;
+    const stallCount = async () => (await ok('GET', '/menu/vendors', { token: admin.token })).length;
+    let newVendor = null;
+    await check('Admin creates a vendor account and its own stall, which starts closed', async () => {
+      const r = await ok('POST', '/auth/users', {
+        token: admin.token,
+        body: { name: 'Smoke Vendor', email: newEmail, password: 'vendor123', stallName: `Smoke Test Stall ${stamp}`, stallDescription: 'Created by the smoke test' },
+      });
+      assert(r.user.role === 'vendor' && r.user.vendorId === r.stall.id, 'vendor user is not linked to the new stall');
+      assert(r.stall.isOpen === false, 'new stall should start closed');
+      newVendor = r;
+      return `stall id ${r.stall.id}, user id ${r.user.id}`;
+    });
+    await check('The new vendor can sign in, add an item to their own stall, and open it', async () => {
+      const v = await login(newEmail, 'vendor123');
+      assert(v.user.vendorId === newVendor.stall.id, 'login did not return the new stall id');
+      const item = await ok('POST', `/menu/vendors/${v.user.vendorId}/items`, { token: v.token, body: { name: 'Test Item', price: 10, stock: 5, prep_minutes: 1 } });
+      const opened = await ok('PATCH', `/menu/vendors/${v.user.vendorId}`, { token: v.token, body: { is_open: true } });
+      assert(item.vendorId === v.user.vendorId && opened.isOpen === true, 'vendor could not manage their stall');
+      const other = await http('PATCH', '/menu/vendors/1', { token: v.token, body: { is_open: false } });
+      assert(other.status === 403, `new vendor changed another stall: ${other.status}`);
+    });
+    await check('A duplicate email is rejected with 409 and creates no extra stall', async () => {
+      const before = await stallCount();
+      const r = await http('POST', '/auth/users', { token: admin.token, body: { name: 'Dup', email: newEmail, password: 'vendor123', stallName: 'Should Not Exist' } });
+      assert(r.status === 409, `expected 409, got ${r.status}`);
+      assert((await stallCount()) === before, 'a stall was left behind after the rejected request');
+    });
+    await check('Bad input is rejected with 400 and creates nothing', async () => {
+      const before = await stallCount();
+      const base = { name: 'Bad', email: `smoke.bad.${stamp}@canteen.test`, password: 'vendor123', stallName: 'Bad Stall' };
+      for (const [label, patch] of [['short password', { password: '123' }], ['no stall name', { stallName: '' }], ['bad email', { email: 'nope' }]]) {
+        const r = await http('POST', '/auth/users', { token: admin.token, body: { ...base, ...patch } });
+        assert(r.status === 400, `${label}: expected 400, got ${r.status}`);
+      }
+      assert((await stallCount()) === before, 'a stall was created for invalid input');
+    });
+    await check('Only admins can create vendor accounts (students and vendors get 403)', async () => {
+      const kuya = await login('kuya@canteen.test', 'vendor123');
+      const body = { name: 'X', email: `smoke.x.${stamp}@canteen.test`, password: 'vendor123', stallName: 'X Stall' };
+      for (const [who, token] of [['student', juan.token], ['vendor', kuya.token]]) {
+        const r = await http('POST', '/auth/users', { token, body });
+        assert(r.status === 403, `${who}: expected 403, got ${r.status}`);
+      }
+      const anon = await http('POST', '/auth/users', { body });
+      assert(anon.status === 401, `no token: expected 401, got ${anon.status}`);
+    });
+    await check('The internal stall endpoints refuse calls without the service key', async () => {
+      const direct = await fetch(`${config.urls.menu}/internal/vendors`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Nope' }) });
+      assert(direct.status === 401, `expected 401, got ${direct.status}`);
+    });
+
     section('External client: TindaPOS (separate app, talks to the system only over HTTP)');
     const POS_PORT = 5059;
     const POS = `http://localhost:${POS_PORT}`;
@@ -426,11 +480,11 @@ async function main() {
         return `order #${o.queueNumber} placed while notify was down; notify restarted`;
       });
       await check('Queue down: ordering returns a clear 503 and no stock is lost', async () => {
-        const before = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo Rice Meal').stock;
+        const before = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo').stock;
         stopProc('queue');
         await waitHealth((h) => statusOf(h, 'queue') === 'down');
-        const r = await http('POST', '/orders', { token: juan.token, body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo Rice Meal').id, qty: 2 }] } });
-        const after = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo Rice Meal').stock;
+        const r = await http('POST', '/orders', { token: juan.token, body: { vendorId: 1, items: [{ itemId: item('Chicken Adobo').id, qty: 2 }] } });
+        const after = (await ok('GET', '/menu/vendors/1/items', { token: juan.token })).find((i) => i.name === 'Chicken Adobo').stock;
         startProc('queue');
         await waitHealth((h) => statusOf(h, 'queue') === 'up');
         assert(r.status === 503, `expected 503, got ${r.status}`);
@@ -452,6 +506,8 @@ async function main() {
     // Restore demo fixtures.
     await db.query(`UPDATE auth.users SET strikes = 2, blocked_until = NULL WHERE email = 'maria@canteen.test'`);
     await db.query(`UPDATE menu.items SET stock = 2 WHERE name = 'Pancit Canton'`);
+    await db.query(`DELETE FROM auth.users WHERE email LIKE 'smoke.%@canteen.test'`);
+    await db.query(`DELETE FROM menu.vendors WHERE name LIKE 'Smoke Test Stall %'`);
     await db.end();
     if (selfHosted) for (const key of Object.keys(children)) stopProc(key);
   }

@@ -7,6 +7,46 @@ import { Banner, ErrorNote, Loading, Modal, Pill } from '../../components/ui';
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const daysLeft = (iso) => Math.max(1, Math.ceil((new Date(iso) - Date.now()) / 86400000));
 
+// PROVISIONAL: the form is not in the Figma yet. Built from the same tokens; replace when designed.
+function randomPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+function CreateVendorModal({ onClose, onCreated }) {
+  const [f, setF] = useState({ name: '', email: '', password: '', stallName: '', stallDescription: '' });
+  const [err, setErr] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const ready = f.name.trim() && f.email.trim() && f.password.length >= 6 && f.stallName.trim();
+
+  async function save() {
+    setSaving(true); setErr(null);
+    try { onCreated(await Auth.createVendor(f), f.password); } catch (e) { setErr(e); setSaving(false); }
+  }
+
+  return (
+    <Modal title="Create vendor account" onClose={onClose} actions={<>
+      <button className="btn chip" onClick={onClose}>Cancel</button>
+      <button className="btn primary" disabled={saving || !ready} onClick={save}>{saving ? 'Creating…' : 'Create account'}</button>
+    </>}>
+      <p className="muted small">This creates the vendor’s sign-in and their stall. The stall starts closed until the vendor adds items and opens it.</p>
+      <ErrorNote error={err} />
+      <label className="field">Stall name<input value={f.stallName} onChange={set('stallName')} maxLength={60} placeholder="Kusina ni Aling Nena" autoFocus /></label>
+      <label className="field">Stall description (optional)<input value={f.stallDescription} onChange={set('stallDescription')} maxLength={120} placeholder="Filipino meals & rice" /></label>
+      <label className="field">Account holder name<input value={f.name} onChange={set('name')} placeholder="Aling Nena" autoComplete="off" /></label>
+      <label className="field">Email<input type="email" value={f.email} onChange={set('email')} placeholder="nena@canteen.test" autoComplete="off" /></label>
+      <label className="field">Temporary password
+        <span className="row">
+          <input style={{ flex: 1 }} value={f.password} onChange={set('password')} placeholder="At least 6 characters" autoComplete="off" />
+          <button type="button" className="btn chip sm" onClick={() => setF({ ...f, password: randomPassword() })}>Generate</button>
+        </span>
+      </label>
+    </Modal>
+  );
+}
+
 export default function Users() {
   const { data, error, loading, reload } = useLive(Auth.users, { every: 15000 });
   const [policy, setPolicy] = useState({ strikeLimit: 3, blockDays: 7 });
@@ -15,6 +55,8 @@ export default function Users() {
   const [viewing, setViewing] = useState(null);
   const [busy, setBusy] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState(null); // { user, stall, password } shown once after creation
 
   useEffect(() => { Gateway.config().then((c) => setPolicy({ strikeLimit: c.strikeLimit, blockDays: c.blockDays })).catch(() => {}); }, []);
 
@@ -36,14 +78,18 @@ export default function Users() {
           <h1>Users</h1>
           <p>Manage student access and create vendor accounts.</p>
         </div>
-        {/* BLOCKED ON BACKEND: Auth /register only creates students. Needs an admin-only endpoint (e.g. POST /auth/users) that creates a vendor and links a stall. */}
-        <button className="btn primary" disabled title="Needs a new admin endpoint in the Auth API">+ Create vendor account</button>
+        <button className="btn primary" onClick={() => { setCreated(null); setCreating(true); }}>+ Create vendor account</button>
       </div>
 
       <Banner tone="warn" title="No-show policy">
         {policy.strikeLimit} strikes block ordering for {policy.blockDays} days. Students can still sign in and browse. Unblocking resets strikes.
       </Banner>
       <ErrorNote error={actionError} />
+      {created && (
+        <Banner title={`Vendor account created for ${created.stall.name}`}>
+          Sign-in: {created.user.email} · Temporary password: {created.password}. Share it with the vendor now, as it won’t be shown again. The stall is closed until they open it from Menu &amp; stock.
+        </Banner>
+      )}
 
       <section className="table-card">
         <div className="table-head">
@@ -80,6 +126,13 @@ export default function Users() {
           </table>
         </div>
       </section>
+
+      {creating && (
+        <CreateVendorModal
+          onClose={() => setCreating(false)}
+          onCreated={(result, password) => { setCreating(false); setCreated({ ...result, password }); reload(); }}
+        />
+      )}
 
       {viewing && (
         <Modal title={viewing.name} onClose={() => setViewing(null)} actions={<button className="btn chip" onClick={() => setViewing(null)}>Close</button>}>

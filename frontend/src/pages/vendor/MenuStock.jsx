@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { Menu } from '../../api';
 import { useAuth } from '../../auth';
 import { useLive } from '../../hooks';
-import { money } from '../../format';
+import { isFewLeft, money } from '../../format';
 import { Banner, ErrorNote, Loading, Modal, Pill } from '../../components/ui';
 
 const blank = { name: '', price: '', stock: '', prepMinutes: '5', isAvailable: true };
@@ -24,7 +24,7 @@ function ItemModal({ item, onClose, onSave }) {
   return (
     <Modal title={item ? `Edit ${item.name}` : 'Add item'} onClose={onClose} actions={<>
       <button className="btn chip" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={saving || !f.name.trim() || f.price === '' || f.stock === ''} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>
+      <button className="btn primary" disabled={saving || !f.name.trim() || f.price === '' || f.stock === ''} onClick={save}>{saving ? 'Saving…' : item ? 'Save changes' : 'Add item'}</button>
     </>}>
       <ErrorNote error={err} />
       <label className="field">Name<input value={f.name} onChange={set('name')} autoFocus /></label>
@@ -54,7 +54,7 @@ export default function MenuStock() {
   if (!data) return <ErrorNote error={error} />;
   const { stall, items } = data;
   const shown = items.filter((i) => (filter === 'all' ? true : filter === 'sold' ? i.soldOut : !i.soldOut));
-  const low = items.filter((i) => i.isAvailable && i.stock > 0 && i.stock <= 5).sort((a, b) => a.stock - b.stock);
+  const low = items.filter(isFewLeft).sort((a, b) => a.stock - b.stock);
 
   async function toggleOpen(e) {
     setOpenError(null);
@@ -108,7 +108,12 @@ export default function MenuStock() {
                   <td>{money(i.price)}</td>
                   <td>{i.stock}</td>
                   <td>{i.prepMinutes} min</td>
-                  <td><Pill tone={i.soldOut ? 'rose' : 'open'}>{!i.isAvailable ? 'Unavailable' : i.stock <= 0 ? 'Out of stock' : 'Available'}</Pill></td>
+                  <td>
+                    {!i.isAvailable ? <Pill tone="closed">Unavailable</Pill>
+                      : i.stock <= 0 ? <Pill tone="out">Out of stock</Pill>
+                      : isFewLeft(i) ? <Pill tone="few">Few orders left</Pill>
+                      : <Pill tone="open">Available</Pill>}
+                  </td>
                   <td><button className="link-btn" onClick={() => setEditing(i)}>Edit →</button></td>
                 </tr>
               ))}
@@ -119,7 +124,7 @@ export default function MenuStock() {
       </section>
 
       {low.length > 0 && (
-        <Banner tone="warn" title={`Low stock · ${low.map((i) => i.name).join(', ')}`}>
+        <Banner tone="few" title={`Few orders left · ${low.map((i) => i.name).join(', ')}`}>
           {low.length === 1 ? `${low[0].stock} serving${low[0].stock === 1 ? '' : 's'} left. ` : ''}Stock is reserved automatically when a pre-order goes through.
         </Banner>
       )}

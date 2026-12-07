@@ -32,7 +32,10 @@ export default function Reports() {
           <h1>Canteen reports</h1>
           <p>Follow sales, wait times, and pickup performance across campus stalls.</p>
         </div>
-        <input className="date-pill" type="date" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Report date" />
+        <label className="date-pill">
+          {date === today() ? 'Today' : new Date(`${date}T00:00:00+08:00`).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' })} ▾
+          <input type="date" value={date} max={today()} onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Report date" />
+        </label>
       </div>
 
       {loading && !data && <Loading text="Building the report…" />}

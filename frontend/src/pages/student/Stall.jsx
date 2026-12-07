@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Menu, Orders } from '../../api';
 import { useCart } from '../../cart';
 import { useLive } from '../../hooks';
-import { money } from '../../format';
+import { isFewLeft, money } from '../../format';
 import { Banner, ErrorNote, Loading, Pill } from '../../components/ui';
 
 export default function Stall() {
@@ -70,16 +70,20 @@ export default function Stall() {
       <div className="stack" style={{ gap: 12 }}>
         {items.map((it, i) => {
           const qty = cart.vendorId === vendorId ? cart.qtyOf(it.id) : 0;
-          const note = it.soldOut ? 'Sold out' : it.stock <= 5 ? `Only ${it.stock} left` : `${it.prepMinutes} min prep`;
+          // 1-3 left: exact number (it changes what a student can order). 4-5: "Few orders left". Both light red.
+          const few = isFewLeft(it) ? (it.stock <= 3 ? `Only ${it.stock} left` : 'Few orders left') : null;
           return (
             <div className="menu-item" key={it.id}>
               <span className="menu-no">{String(i + 1).padStart(2, '0')}</span>
               <div className="grow">
                 <b>{it.name}</b>
-                <span className="muted small">{money(it.price)} · {note}</span>
+                <span className="muted small">
+                  {money(it.price)} · {it.prepMinutes} min prep
+                  {few && <> <Pill tone="few tag">{few}</Pill></>}
+                </span>
               </div>
               {it.soldOut ? (
-                <Pill tone="rose">Sold out</Pill>
+                <Pill tone="out">Out of stock</Pill>
               ) : qty > 0 ? (
                 <span className="stepper" role="group" aria-label={`Quantity of ${it.name}`}>
                   <button type="button" onClick={() => change(it, -1)} aria-label={`Remove one ${it.name}`}>−</button>

@@ -51,6 +51,7 @@ export const Auth = {
   me: () => api('/auth/me'),
   users: () => api('/auth/users'),
   unblock: (id) => api(`/auth/users/${id}/unblock`, { method: 'POST' }),
+  createVendor: (body) => api('/auth/users', { method: 'POST', body }),
 };
 
 export const Menu = {
