@@ -7,11 +7,12 @@
     "node": ">=20"
   },
   "scripts": {
+    "build": "npm --prefix frontend install --no-audit --no-fund && npm --prefix frontend run build",
     "db:setup": "node scripts/db-setup.js",
     "db:reset": "node scripts/db-setup.js --reset",
     "seed": "node scripts/seed.js",
     "start": "concurrently -n gateway,auth,menu,order,queue,notify,report -c white.bold,yellow.bold,green.bold,red.bold,cyan.bold,magenta.bold,blue.bold \"node gateway/index.js\" \"node services/auth/index.js\" \"node services/menu/index.js\" \"node services/order/index.js\" \"node services/queue/index.js\" \"node services/notification/index.js\" \"node services/reporting/index.js\"",
-    "demo": "npm run db:reset && npm run seed && npm start",
+    "demo": "npm run build && npm run db:reset && npm run seed && npm start",
     "smoke": "node scripts/smoke-test.js",
     "pos": "node pos/server.js",
     "service": "node scripts/run-service.js",

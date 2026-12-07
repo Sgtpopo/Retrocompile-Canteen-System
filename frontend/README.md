@@ -21,7 +21,7 @@ cd frontend && npm run build
 ```
 
 `gateway/index.js` serves `frontend/dist` when it exists (with a fallback to `index.html` for client-side routes),
-and falls back to the old `web/` placeholder when it doesn't. Open http://localhost:3000.
+(`npm run build` from the repo root does the same). Open http://localhost:3000.
 
 ## Layout
 
